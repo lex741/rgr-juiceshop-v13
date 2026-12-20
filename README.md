@@ -21,6 +21,3 @@ docker run -d --name juiceshop --network jsnet bkimminich/juice-shop:v20.5.0
 - `exploits/` — скрипти підтвердження V1..V6
 - `fixes/` — патчі виправлень
 - `report/` — звіт (PDF)
-
-## Доступ
-Доступ на читання надано обліковому запису `sokolusha`.
