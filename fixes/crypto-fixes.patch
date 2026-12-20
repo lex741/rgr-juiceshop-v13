@@ -1,0 +1,214 @@
+diff --git a/lib/insecurity.ts b/lib/insecurity.ts
+index b6039a8..98904f0 100644
+--- a/lib/insecurity.ts
++++ b/lib/insecurity.ts
+@@ -14,11 +14,8 @@ import sanitizeHtmlLib from 'sanitize-html'
+ import sanitizeFilenameLib from 'sanitize-filename'
+ import * as utils from './utils'
+ 
+-// @ts-expect-error FIXME no typescript definitions for z85 :(
+-import * as z85 from 'z85'
+-
+ export const publicKey = fs ? fs.readFileSync('encryptionkeys/jwt.pub', 'utf8') : 'placeholder-public-key'
+-const privateKey = '-----BEGIN RSA PRIVATE KEY-----\r\nMIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8iMz0EaM4BKUqYsIa+ndv3NAn2RxCd5ubVdJJcX43zO6Ko0TFEZx/65gY3BE0O6syCEmUP4qbSd6exou/F+WTISzbQ5FBVPVmhnYhG/kpwt/cIxK5iUn5hm+4tQIDAQABAoGBAI+8xiPoOrA+KMnG/T4jJsG6TsHQcDHvJi7o1IKC/hnIXha0atTX5AUkRRce95qSfvKFweXdJXSQ0JMGJyfuXgU6dI0TcseFRfewXAa/ssxAC+iUVR6KUMh1PE2wXLitfeI6JLvVtrBYswm2I7CtY0q8n5AGimHWVXJPLfGV7m0BAkEA+fqFt2LXbLtyg6wZyxMA/cnmt5Nt3U2dAu77MzFJvibANUNHE4HPLZxjGNXN+a6m0K6TD4kDdh5HfUYLWWRBYQJBANK3carmulBwqzcDBjsJ0YrIONBpCAsXxk8idXb8jL9aNIg15Wumm2enqqObahDHB5jnGOLmbasizvSVqypfM9UCQCQl8xIqy+YgURXzXCN+kwUgHinrutZms87Jyi+D8Br8NY0+Nlf+zHvXAomD2W5CsEK7C+8SLBr3k/TsnRWHJuECQHFE9RA2OP8WoaLPuGCyFXaxzICThSRZYluVnWkZtxsBhW2W8z1b8PvWUE7kMy7TnkzeJS2LSnaNHoyxi7IaPQUCQCwWU4U+v4lD7uYBw00Ga/xt+7+UqFPlPVdz1yyr4q24Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8=\r\n-----END RSA PRIVATE KEY-----'
++const privateKey = process.env.JWT_PRIVATE_KEY ?? (fs ? fs.readFileSync('encryptionkeys/jwt.key', 'utf8') : 'placeholder-private-key')
+ 
+ interface ResponseWithUser {
+   status?: string
+@@ -39,7 +36,18 @@ interface IAuthenticatedUsers {
+ }
+ 
+ export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
+-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
++export const hashPassword = (pw: string) => {
++  const salt = crypto.randomBytes(16).toString('hex')
++  return 'scrypt$' + salt + '$' + crypto.scryptSync(pw, salt, 32).toString('hex')
++}
++export const comparePassword = (pw: string, stored?: string) => {
++  if (!stored || !stored.startsWith('scrypt$')) return false
++  const [, salt, dk] = stored.split('$')
++  const calc = crypto.scryptSync(pw, salt, 32).toString('hex')
++  return crypto.timingSafeEqual(Buffer.from(calc, 'hex'), Buffer.from(dk, 'hex'))
++}
++const hmacKey = process.env.HMAC_KEY ?? crypto.randomBytes(32).toString('hex')
++export const hmac = (data: string) => crypto.createHmac('sha256', hmacKey).update(data).digest('hex')
+ 
+ export const cutOffPoisonNullByte = (str: string) => {
+   const nullByte = '%00'
+@@ -49,10 +57,28 @@ export const cutOffPoisonNullByte = (str: string) => {
+   return str
+ }
+ 
+-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
++export const isAuthorized = () => {
++  const jwtMiddleware: any = expressJwt(({ secret: publicKey, algorithms: ['RS256'] }) as any)
++  return (req: Request, res: Response, next: NextFunction) => {
++    const token = utils.jwtFrom(req)
++    if (token && !verify(token)) {
++      return res.status(401).json({ status: 'error', message: 'invalid token algorithm' })
++    }
++    return jwtMiddleware(req, res, next)
++  }
++}
+ export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
+ export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
+-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
++export const verify = (token: string) => {
++  if (!token) return false
++  try {
++    const header: any = jws.decode(token)?.header
++    if (!header || header.alg !== 'RS256') return false
++    return (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey)
++  } catch {
++    return false
++  }
++}
+ export const decode = (token: string) => { return jws.decode(token)?.payload }
+ 
+ export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
+@@ -95,22 +121,28 @@ export const userEmailFrom = ({ headers }: any) => {
+ }
+ 
+ export const generateCoupon = (discount: number, date = new Date()) => {
+-  const coupon = utils.toMMMYY(date) + '-' + discount
+-  return z85.encode(coupon)
++  const payload = utils.toMMMYY(date) + '-' + discount
++  const sig = crypto.createHmac('sha256', hmacKey).update(payload).digest('base64url').slice(0, 10)
++  return Buffer.from(payload + '|' + sig).toString('base64url')
+ }
+ 
+ export const discountFromCoupon = (coupon?: string) => {
+   if (!coupon) {
+     return undefined
+   }
+-  const decoded = z85.decode(coupon)
+-  if (decoded && (hasValidFormat(decoded.toString()) != null)) {
+-    const parts = decoded.toString().split('-')
+-    const validity = parts[0]
+-    if (utils.toMMMYY(new Date()) === validity) {
+-      const discount = parts[1]
+-      return parseInt(discount)
++  try {
++    const raw = Buffer.from(coupon, 'base64url').toString()
++    const [payload, sig] = raw.split('|')
++    const expected = crypto.createHmac('sha256', hmacKey).update(payload).digest('base64url').slice(0, 10)
++    if (!sig || sig !== expected || hasValidFormat(payload) == null) {
++      return undefined
+     }
++    const parts = payload.split('-')
++    if (utils.toMMMYY(new Date()) === parts[0]) {
++      return parseInt(parts[1])
++    }
++  } catch {
++    return undefined
+   }
+ }
+ 
+@@ -185,13 +217,12 @@ export const appendUserId = () => {
+ 
+ export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
+   const token = req.cookies.token || utils.jwtFrom(req)
+-  if (token && authenticatedUsers.get(token) === undefined) {
+-    jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
+-      if (err === null && decoded?.data !== undefined) {
+-        authenticatedUsers.put(token, decoded)
+-        res.cookie('token', token)
+-      }
+-    })
++  if (token && authenticatedUsers.get(token) === undefined && verify(token)) {
++    const decoded: any = decode(token)
++    if (decoded?.data !== undefined) {
++      authenticatedUsers.put(token, decoded)
++      res.cookie('token', token)
++    }
+   }
+   next()
+ }
+diff --git a/models/user.ts b/models/user.ts
+index 054fd23..9cc54ec 100644
+--- a/models/user.ts
++++ b/models/user.ts
+@@ -70,7 +70,7 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
+       password: {
+         type: DataTypes.STRING,
+         set (clearTextPassword: string) {
+-          this.setDataValue('password', security.hash(clearTextPassword)) // vuln-code-snippet vuln-line weakPasswordChallenge
++          this.setDataValue('password', security.hashPassword(clearTextPassword)) // vuln-code-snippet vuln-line weakPasswordChallenge
+         }
+       }, // vuln-code-snippet end weakPasswordChallenge
+       role: {
+diff --git a/routes/2fa.ts b/routes/2fa.ts
+index 389714b..f66ba26 100644
+--- a/routes/2fa.ts
++++ b/routes/2fa.ts
+@@ -104,7 +104,7 @@ export async function setup (req: Request, res: Response) {
+ 
+     const { password, setupToken, initialToken } = req.body
+ 
+-    if (user.password !== security.hash(password)) {
++    if (!security.comparePassword(password, user.password)) {
+       throw new Error('Password doesnt match stored password')
+     }
+ 
+@@ -149,7 +149,7 @@ export async function disable (req: Request, res: Response) {
+ 
+     const { password } = req.body
+ 
+-    if (user.password !== security.hash(password)) {
++    if (!security.comparePassword(password, user.password)) {
+       throw new Error('Password doesnt match stored password')
+     }
+ 
+diff --git a/routes/changePassword.ts b/routes/changePassword.ts
+index bef4d8e..45bc2c6 100644
+--- a/routes/changePassword.ts
++++ b/routes/changePassword.ts
+@@ -36,7 +36,7 @@ export function changePassword () {
+       return
+     }
+ 
+-    if (currentPassword && security.hash(currentPassword) !== loggedInUser.data.password) {
++    if (currentPassword && !security.comparePassword(currentPassword, loggedInUser.data.password)) {
+       res.status(401).send(res.__('Current password is not correct.'))
+       return
+     }
+diff --git a/routes/currentUser.ts b/routes/currentUser.ts
+index 3b6a83f..3b98294 100644
+--- a/routes/currentUser.ts
++++ b/routes/currentUser.ts
+@@ -26,7 +26,7 @@ export function retrieveLoggedInUser () {
+ 
+         if (requestedFields.length > 0) {
+           // When fields are specified, return only those fields
+-          for (const field of requestedFields) {
++          for (const field of requestedFields.filter(f => f !== 'password')) {
+             if (user?.data[field as keyof typeof user.data] !== undefined) {
+               baseUser[field] = user?.data[field as keyof typeof user.data]
+             }
+diff --git a/routes/login.ts b/routes/login.ts
+index fb9fce3..d21d80d 100644
+--- a/routes/login.ts
++++ b/routes/login.ts
+@@ -31,10 +31,11 @@ export function login () {
+ 
+   return (req: Request, res: Response, next: NextFunction) => {
+     verifyPreLoginChallenges(req) // vuln-code-snippet hide-line
+-    models.sequelize.query(`SELECT * FROM Users WHERE email = '${req.body.email || ''}' AND password = '${security.hash(req.body.password || '')}' AND deletedAt IS NULL`, { model: UserModel, plain: true }) // vuln-code-snippet vuln-line loginAdminChallenge loginBenderChallenge loginJimChallenge
++    models.sequelize.query('SELECT * FROM Users WHERE email = $email AND deletedAt IS NULL', { bind: { email: req.body.email || '' }, model: UserModel, plain: true }) // vuln-code-snippet vuln-line loginAdminChallenge loginBenderChallenge loginJimChallenge
+       .then((authenticatedUser) => { // vuln-code-snippet neutral-line loginAdminChallenge loginBenderChallenge loginJimChallenge
+         const user = utils.queryResultToJson(authenticatedUser)
+-        if (user.data?.id && user.data.totpSecret !== '') {
++        const passwordValid = Boolean(user.data?.id) && security.comparePassword(req.body.password || '', user.data.password)
++        if (passwordValid && user.data.totpSecret !== '') {
+           res.status(401).json({
+             status: 'totp_token_required',
+             data: {
+@@ -44,7 +45,7 @@ export function login () {
+               })
+             }
+           })
+-        } else if (user.data?.id) {
++        } else if (passwordValid) {
+           afterLogin(user.data, res, next)
+         } else {
+           res.status(401).send(res.__('Invalid email or password.'))

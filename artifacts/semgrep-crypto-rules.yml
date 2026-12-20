@@ -1,0 +1,27 @@
+rules:
+  - id: weak-password-hash-md5
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Хешування MD5 (швидкий, без солі) — непридатне для паролів. CWE-327, CWE-916."
+    metadata: { cwe: ["CWE-327","CWE-916"], profile: "V1" }
+    pattern: crypto.createHash("md5")
+  - id: hardcoded-rsa-private-key
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Захардкоджений приватний RSA-ключ у вихідному коді. CWE-321."
+    metadata: { cwe: ["CWE-321"], profile: "V2" }
+    pattern-regex: "-----BEGIN (RSA )?PRIVATE KEY-----"
+  - id: jwt-verify-without-algorithms
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "jwt.verify без опції algorithms — приймає alg:none/підміну алгоритму. CWE-347."
+    metadata: { cwe: ["CWE-347"], profile: "V3" }
+    patterns:
+      - pattern: jwt.verify($T, $K, $CB)
+      - pattern-not: jwt.verify($T, $K, {...}, $CB)
+  - id: hardcoded-hmac-key
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "Захардкоджений HMAC-ключ. CWE-798."
+    metadata: { cwe: ["CWE-798"], profile: "V6" }
+    pattern-regex: "createHmac\\([^,]+,\\s*['\"][A-Za-z0-9]{8,}['\"]"

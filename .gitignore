@@ -1,0 +1,12 @@
+# upstream Juice Shop source (аналізується окремо, не зберігається в репо)
+juice-shop-src/
+js-fixed/node_modules/
+node_modules/
+# згенеровані ключі (НЕ комітити)
+*.pem
+newkey*
+encryptionkeys/jwt.key
+# тимчасове
+*.log
+.DS_Store
+!exploits/known_private_key.pem

@@ -1,0 +1,1 @@
+V6: захардкоджений HMAC-ключ lib/insecurity.ts:42 (gitleaks.json, semgrep.sarif)

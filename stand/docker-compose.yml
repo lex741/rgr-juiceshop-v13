@@ -1,0 +1,12 @@
+services:
+  juiceshop:
+    image: bkimminich/juice-shop:v20.5.0
+    networks: [jsnet]
+  attacker:
+    build: { context: ., dockerfile: Dockerfile.attacker }
+    command: sleep infinity
+    networks: [jsnet]
+    volumes: ["./artifacts:/artifacts"]
+networks:
+  jsnet:
+    internal: true
